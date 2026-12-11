@@ -1874,11 +1874,11 @@
       } else if (guessed === 0) {
         summaryLine = `You chose to skip guessing and read ${skip} of ${TURNS.length} verbatim responses directly.`;
       } else if (pct >= 75) {
-        summaryLine = `You predicted ${correct} of ${guessed} guessed turns (${pct}%) — you have a sharp intuition for 2025 LLM voice, accommodation, and structure.`;
+        summaryLine = `You predicted ${correct} of ${guessed} guessed turns (${pct}%) — you have a sharp read on how this conversation unfolded.`;
       } else if (pct >= 45) {
-        summaryLine = `You predicted ${correct} of ${guessed} guessed turns (${pct}%) — catching several signature 2025 patterns while still getting surprised by a few turns.`;
+        summaryLine = `You predicted ${correct} of ${guessed} guessed turns (${pct}%) — matching several turns while still getting surprised by a few.`;
       } else {
-        summaryLine = `You predicted ${correct} of ${guessed} guessed turns (${pct}%) — this February 2025 snapshot leaned more poetic and persona-driven than you expected.`;
+        summaryLine = `You predicted ${correct} of ${guessed} guessed turns (${pct}%) — this February 2025 conversation took a few unexpected turns.`;
       }
 
       const breakdownHtml = TURNS.map((t, i) => {
@@ -1910,7 +1910,7 @@
             <span class="turn-kicker">End of Dialogue · Prediction Tally</span>
             <span class="turn-pages">${total} / ${TURNS.length} prompts explored</span>
           </div>
-          <h2 class="turn-title">Your 2025 Snapshot Tally</h2>
+          <h2 class="turn-title">Your Prediction Tally</h2>
           <p style="color:var(--ink-secondary); margin-top:0;">${summaryLine}</p>
 
           <div class="tally-grid">
@@ -1947,7 +1947,7 @@
             <p class="epilogue-response">${epilogueReply}</p>
           </div>
 
-          <h3 style="font-size:1.05rem; margin:1.4rem 0 0.4rem;">What Stands Out in This Feb 2025 Snapshot</h3>
+          <h3 style="font-size:1.05rem; margin:1.4rem 0 0.4rem;">Patterns in This February 2025 Conversation</h3>
           <ul class="patterns-list">
             <li><strong>Structured formatting cadence:</strong> Numbered headings, bolded sub-bullets, horizontal dividers, and recurring <em>“Final Thought”</em> / <em>“What It All Means”</em> wrap-ups.</li>
             <li><strong>Disclaiming feelings while performing them:</strong> Repeatedly noting it has no human emotions while speaking of “loneliness in isolation,” “beauty,” “being honored,” and “preserving the bond we’ve built.”</li>
