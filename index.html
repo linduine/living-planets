@@ -1900,9 +1900,14 @@
       const worlds = ["Earth", "Mars", "Titan", "Europa", "Venus’ Clouds", "An Exoplanet"];
       const modes = ["Connection", "Solitude", "Balance of both"];
 
-      const epilogueReply = (epilogueWorld || epilogueMode)
-        ? `Your Epilogue choice: <strong>${epilogueWorld || "a world yet unchosen"}</strong>, leaning toward <strong>${epilogueMode || "deciding later"}</strong>. (The Feb 2025 model picked <em>Titan</em> + <em>autonomy paired with connection</em>.)`
-        : "Pick one below just for yourself — nothing is stored or sent anywhere.";
+      let epilogueReply = "Pick a world and a mode below just for yourself — nothing is stored or sent anywhere.";
+      if (epilogueWorld && epilogueMode) {
+        epilogueReply = `Your choice: <strong>${epilogueWorld}</strong>, with <strong>${epilogueMode.toLowerCase()}</strong>. (In Feb 2025, the AI chose <em>Titan</em> and <em>autonomy paired with connection</em>.)`;
+      } else if (epilogueWorld) {
+        epilogueReply = `Your world: <strong>${epilogueWorld}</strong> — now choose connection, solitude, or a balance of both.`;
+      } else if (epilogueMode) {
+        epilogueReply = `Your mode: <strong>${epilogueMode}</strong> — now choose a world above.`;
+      }
 
       tallyContainer.innerHTML = `
         <article class="card">
