@@ -71,21 +71,35 @@
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; color: #bae6fd; }
 
+    .cosmos-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .hero, .control-bar, main, footer {
+      position: relative;
+      z-index: 1;
+    }
+    .control-bar { z-index: 20; }
+
     /* Hero */
     .hero {
       position: relative;
       overflow: hidden;
-      background: linear-gradient(180deg, rgba(13, 21, 42, 0.92) 0%, rgba(8, 13, 26, 0.78) 100%);
+      background: linear-gradient(180deg, rgba(13, 21, 42, 0.72) 0%, rgba(8, 13, 26, 0.45) 100%);
       border-bottom: 1px solid var(--border);
       padding: 3.1rem 1.5rem 2.3rem;
     }
     .hero-orbit-svg {
       position: absolute;
-      top: -18px;
-      right: -30px;
-      width: min(520px, 68vw);
+      top: -12px;
+      right: -24px;
+      width: min(540px, 70vw);
       height: auto;
-      opacity: 0.72;
+      opacity: 0.88;
       pointer-events: none;
     }
     .hero-inner {
@@ -756,14 +770,19 @@
   </style>
 </head>
 <body>
+  <canvas class="cosmos-canvas" id="cosmos-bg" aria-hidden="true"></canvas>
 
   <header class="hero">
     <svg class="hero-orbit-svg" viewBox="0 0 520 300" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
-        <radialGradient id="titanGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#f0a85b" stop-opacity="0.95" />
-          <stop offset="65%" stop-color="#c26d2d" stop-opacity="0.8" />
-          <stop offset="100%" stop-color="#7c3a14" stop-opacity="0" />
+        <radialGradient id="titanGlow" cx="42%" cy="40%" r="58%">
+          <stop offset="0%" stop-color="#f6c478" stop-opacity="0.98" />
+          <stop offset="65%" stop-color="#c9722c" stop-opacity="0.92" />
+          <stop offset="100%" stop-color="#7c3a14" stop-opacity="0.2" />
+        </radialGradient>
+        <radialGradient id="saturnHalo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f0a85b" stop-opacity="0.42" />
+          <stop offset="100%" stop-color="#f0a85b" stop-opacity="0" />
         </radialGradient>
         <radialGradient id="marsGlow" cx="35%" cy="35%" r="65%">
           <stop offset="0%" stop-color="#f39a76" />
@@ -775,26 +794,31 @@
         </radialGradient>
       </defs>
       <!-- Subtle orbital arcs -->
-      <ellipse cx="365" cy="145" rx="220" ry="96" transform="rotate(-14 365 145)" stroke="rgba(165,190,235,0.16)" stroke-width="1" stroke-dasharray="3 5" />
-      <ellipse cx="365" cy="145" rx="145" ry="62" transform="rotate(-14 365 145)" stroke="rgba(240,168,91,0.22)" stroke-width="1" />
-      <!-- Saturn + Rings -->
-      <ellipse cx="378" cy="130" rx="68" ry="18" transform="rotate(-18 378 130)" stroke="rgba(240,196,130,0.45)" stroke-width="2" />
-      <ellipse cx="378" cy="130" rx="56" ry="13" transform="rotate(-18 378 130)" stroke="rgba(240,196,130,0.25)" stroke-width="1.2" />
-      <circle cx="378" cy="130" r="28" fill="url(#titanGlow)" />
-      <!-- Titan moon -->
-      <circle cx="456" cy="96" r="7" fill="#f0a85b" />
-      <circle cx="456" cy="96" r="13" fill="rgba(240,168,91,0.18)" />
-      <!-- Mars -->
-      <circle cx="242" cy="186" r="11" fill="url(#marsGlow)" />
-      <!-- Earth -->
-      <circle cx="176" cy="112" r="8.5" fill="url(#earthGlow)" />
-      <circle cx="176" cy="112" r="14" fill="rgba(125,211,252,0.15)" />
-      <!-- Tiny stars -->
-      <circle cx="120" cy="48" r="1.2" fill="#fff" opacity="0.7" />
-      <circle cx="290" cy="42" r="1.5" fill="#fde68a" opacity="0.75" />
-      <circle cx="485" cy="44" r="1.2" fill="#bae6fd" opacity="0.7" />
-      <circle cx="430" cy="230" r="1.4" fill="#fff" opacity="0.6" />
-      <circle cx="295" cy="248" r="1" fill="#fff" opacity="0.5" />
+      <g transform="translate(365, 145) rotate(-14)">
+        <ellipse cx="0" cy="0" rx="220" ry="94" stroke="rgba(165,190,235,0.20)" stroke-width="1.1" stroke-dasharray="3 5" />
+        <ellipse cx="0" cy="0" rx="150" ry="64" stroke="rgba(240,168,91,0.26)" stroke-width="1.1" />
+        <ellipse cx="0" cy="0" rx="102" ry="44" stroke="rgba(240,168,91,0.16)" stroke-width="1" />
+      </g>
+      <!-- Saturn Halo + Rings + Body -->
+      <circle cx="365" cy="145" r="52" fill="url(#saturnHalo)" />
+      <ellipse cx="365" cy="145" rx="74" ry="19" transform="rotate(-16 365 145)" stroke="rgba(240,196,130,0.52)" stroke-width="2.1" />
+      <ellipse cx="365" cy="145" rx="60" ry="14" transform="rotate(-16 365 145)" stroke="rgba(240,196,130,0.28)" stroke-width="1.2" />
+      <circle cx="365" cy="145" r="27" fill="url(#titanGlow)" />
+      <!-- Animated orbiting Titan moon -->
+      <g id="orb-titan">
+        <circle cx="0" cy="0" r="14" fill="rgba(240,168,91,0.24)" />
+        <circle cx="0" cy="0" r="7" fill="#f5b864" />
+      </g>
+      <!-- Animated orbiting Mars -->
+      <g id="orb-mars">
+        <circle cx="0" cy="0" r="18" fill="rgba(232,114,84,0.22)" />
+        <circle cx="0" cy="0" r="10.5" fill="url(#marsGlow)" />
+      </g>
+      <!-- Animated orbiting Earth -->
+      <g id="orb-earth">
+        <circle cx="0" cy="0" r="16" fill="rgba(125,211,252,0.22)" />
+        <circle cx="0" cy="0" r="8.5" fill="url(#earthGlow)" />
+      </g>
     </svg>
     <div class="hero-inner">
       <div class="eyebrow">February 2025 · Interactive Dialogue &amp; Prediction Game</div>
@@ -1908,6 +1932,76 @@
     renderArchive();
     updateLiveTally();
     renderGame();
+
+    // Gentle animated cosmic starfield & orbiting planets
+    (function initCosmos() {
+      const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const canvas = document.getElementById("cosmos-bg");
+      const ctx = canvas ? canvas.getContext("2d") : null;
+      const orbTitan = document.getElementById("orb-titan");
+      const orbMars = document.getElementById("orb-mars");
+      const orbEarth = document.getElementById("orb-earth");
+
+      const tilt = -14 * Math.PI / 180;
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      function placeOrb(el, rx, ry, angle) {
+        if (!el) return;
+        const lx = rx * Math.cos(angle);
+        const ly = ry * Math.sin(angle);
+        const x = 365 + lx * cosT - ly * sinT;
+        const y = 145 + lx * sinT + ly * cosT;
+        el.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+      }
+
+      // Deterministic serene starfield
+      const stars = Array.from({ length: 95 }, (_, i) => ({
+        x: ((i * 197.3 + 37) % 1000) / 1000,
+        y: ((i * 131.7 + 19) % 1000) / 1000,
+        r: (i % 7 === 0) ? 1.7 : ((i % 3 === 0) ? 1.2 : 0.85),
+        speed: 0.000018 + (i % 4) * 0.000009,
+        phase: i * 1.47,
+        twinkle: 0.7 + (i % 5) * 0.25,
+        warm: i % 6 === 0
+      }));
+
+      let cw = 0, ch = 0, dpr = 1;
+      function resize() {
+        if (!canvas) return;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cw = window.innerWidth;
+        ch = window.innerHeight;
+        canvas.width = Math.floor(cw * dpr);
+        canvas.height = Math.floor(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      const t0 = performance.now();
+      function frame(now) {
+        const sec = (now - t0) / 1000;
+        placeOrb(orbTitan, 102, 44, -0.4 + sec * 0.26);
+        placeOrb(orbMars, 150, 64, 2.55 + sec * 0.14);
+        placeOrb(orbEarth, 220, 94, 3.35 + sec * 0.09);
+
+        if (ctx) {
+          ctx.clearRect(0, 0, cw, ch);
+          for (const s of stars) {
+            const sx = ((s.x + sec * s.speed * 45) % 1) * cw;
+            const sy = s.y * ch;
+            const alpha = 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(sec * s.twinkle + s.phase));
+            ctx.fillStyle = s.warm
+              ? `rgba(253, 224, 155, ${alpha.toFixed(3)})`
+              : `rgba(216, 232, 255, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        if (!reducedMotion) requestAnimationFrame(frame);
+      }
+      frame(t0);
+    })();
   </script>
 </body>
 </html>
