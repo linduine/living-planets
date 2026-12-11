@@ -1613,6 +1613,7 @@
         btn.title = `Turn ${t.id}: ${t.shortTitle}`;
         btn.addEventListener("click", () => {
           currentIdx = i;
+          if (window.cosmosAudio) window.cosmosAudio.playStep(i);
           renderGame();
         });
         progressStrip.appendChild(btn);
@@ -1759,6 +1760,7 @@
       document.getElementById("btn-prev").addEventListener("click", () => {
         if (currentIdx > 0) {
           currentIdx--;
+          if (window.cosmosAudio) window.cosmosAudio.playStep(currentIdx);
           renderGame();
           window.scrollTo({ top: 140, behavior: "smooth" });
         }
@@ -1767,7 +1769,7 @@
         currentIdx = idx + 1;
         if (window.cosmosAudio) {
           if (currentIdx === TURNS.length) window.cosmosAudio.playBloom();
-          else window.cosmosAudio.playStep();
+          else window.cosmosAudio.playStep(currentIdx);
         }
         renderGame();
         window.scrollTo({ top: 140, behavior: "smooth" });
@@ -1904,6 +1906,7 @@
 
       document.getElementById("btn-back-last").addEventListener("click", () => {
         currentIdx = TURNS.length - 1;
+        if (window.cosmosAudio) window.cosmosAudio.playStep(currentIdx);
         renderGame();
       });
       document.getElementById("btn-switch-archive").addEventListener("click", () => setMode("archive"));
@@ -1912,6 +1915,7 @@
         epilogueWorld = null;
         epilogueMode = null;
         currentIdx = 0;
+        if (window.cosmosAudio) window.cosmosAudio.playReset();
         updateLiveTally();
         renderGame();
         window.scrollTo({ top: 140, behavior: "smooth" });
@@ -1952,6 +1956,7 @@
     }
 
     function setMode(nextMode) {
+      if (mode !== nextMode && window.cosmosAudio) window.cosmosAudio.playModeSwitch();
       mode = nextMode;
       const isGame = mode === "game";
       btnModeGame.classList.toggle("active", isGame);
@@ -1971,19 +1976,67 @@
     updateLiveTally();
     renderGame();
 
-    // Gentle Web Audio cosmic ambient pad & starlight chimes (off by default)
+    // Full promo-video cosmic soundscape: evolving Dmaj9 <-> Gmaj9 stereo pad,
+    // multi-tap space reverb, gentle starlight twinkles & interactive crystalline chimes
     window.cosmosAudio = (function initCosmosAudio() {
       let actx = null;
       let master = null;
-      let padGain = null;
-      let delayNode = null;
-      let delayFeedback = null;
-      let padNodes = [];
+      let padMaster = null;
+      let chord1Bus = null;
+      let chord2Bus = null;
+      let reverbInL = null;
+      let reverbInR = null;
       let enabled = false;
+      let chordTimer = null;
+      let twinkleTimer = null;
+      let chordPhase = 0;
 
       const btn = document.getElementById("btn-sound-toggle");
       const icon = document.getElementById("sound-icon");
       const label = document.getElementById("sound-label");
+
+      function createHarmonicWave(ctx) {
+        // Matches warmVoice from promo: 0.72 fundamental + 0.20 2nd + 0.08 3rd harmonic
+        const real = new Float32Array([0, 0, 0, 0]);
+        const imag = new Float32Array([0, 0.72, 0.20, 0.08]);
+        return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+      }
+
+      function buildChord(ctx, wave, freqs, weights, dest) {
+        freqs.forEach((f, idx) => {
+          [-4.5, 4.5].forEach((detune, side) => {
+            const osc = ctx.createOscillator();
+            osc.setPeriodicWave(wave);
+            osc.frequency.value = f;
+            osc.detune.value = detune + (idx % 2 === 0 ? -1.2 : 1.2);
+
+            const g = ctx.createGain();
+            const baseAmp = weights[idx] * 0.5;
+            g.gain.value = baseAmp * 0.78;
+
+            // Slow LFO breathing (matches promo 0.11–0.24 Hz)
+            const lfo = ctx.createOscillator();
+            const lfoGain = ctx.createGain();
+            lfo.frequency.value = (side === 0 ? 0.11 : 0.13) + idx * 0.023;
+            lfoGain.gain.value = baseAmp * 0.26;
+            lfo.connect(lfoGain);
+            lfoGain.connect(g.gain);
+
+            if (ctx.createStereoPanner) {
+              const pan = ctx.createStereoPanner();
+              pan.pan.value = side === 0 ? -0.35 : 0.35;
+              osc.connect(g);
+              g.connect(pan);
+              pan.connect(dest);
+            } else {
+              osc.connect(g);
+              g.connect(dest);
+            }
+            osc.start();
+            lfo.start();
+          });
+        });
+      }
 
       function ensureContext() {
         if (actx) return;
@@ -1992,89 +2045,149 @@
         actx = new AudioCtx();
 
         master = actx.createGain();
-        master.gain.value = 0.72;
+        master.gain.value = 0.78;
         master.connect(actx.destination);
 
-        // Soft stereo-ish echo tail for crystalline chimes
-        delayNode = actx.createDelay(1.2);
-        delayNode.delayTime.value = 0.34;
-        delayFeedback = actx.createGain();
-        delayFeedback.gain.value = 0.36;
-        const delayFilter = actx.createBiquadFilter();
-        delayFilter.type = "lowpass";
-        delayFilter.frequency.value = 1800;
+        // Multi-tap stereo space reverb (173ms / 317ms / 541ms cross-coupled)
+        reverbInL = actx.createGain();
+        reverbInR = actx.createGain();
+        const merger = actx.createChannelMerger(2);
+        const wetGain = actx.createGain();
+        wetGain.gain.value = 0.42;
+        merger.connect(wetGain);
+        wetGain.connect(master);
 
-        delayNode.connect(delayFilter);
-        delayFilter.connect(delayFeedback);
-        delayFeedback.connect(delayNode);
-        delayFilter.connect(master);
+        const taps = [
+          { t: 0.173, g: 0.34, cross: true },
+          { t: 0.317, g: 0.25, cross: false },
+          { t: 0.541, g: 0.18, cross: true },
+          { t: 0.811, g: 0.11, cross: false }
+        ];
+        taps.forEach(tap => {
+          const dL = actx.createDelay(1.0);
+          const dR = actx.createDelay(1.0);
+          dL.delayTime.value = tap.t;
+          dR.delayTime.value = tap.t * 1.04;
 
-        // Warm Dmaj9 breathing cosmic pad
-        padGain = actx.createGain();
-        padGain.gain.value = 0.0001;
+          const fL = actx.createBiquadFilter();
+          const fR = actx.createBiquadFilter();
+          fL.type = fR.type = "lowpass";
+          fL.frequency.value = fR.frequency.value = 2100;
+
+          const gL = actx.createGain();
+          const gR = actx.createGain();
+          gL.gain.value = gR.gain.value = tap.g;
+
+          reverbInL.connect(dL);
+          reverbInR.connect(dR);
+          dL.connect(fL); fL.connect(gL);
+          dR.connect(fR); fR.connect(gR);
+          gL.connect(merger, 0, tap.cross ? 1 : 0);
+          gR.connect(merger, 0, tap.cross ? 0 : 1);
+        });
+
+        // Pad master with soft low-pass warmth
+        padMaster = actx.createGain();
+        padMaster.gain.value = 0.0001;
         const padFilter = actx.createBiquadFilter();
         padFilter.type = "lowpass";
-        padFilter.frequency.value = 680;
-        padGain.connect(padFilter);
+        padFilter.frequency.value = 920;
+        padMaster.connect(padFilter);
         padFilter.connect(master);
+        padFilter.connect(reverbInL);
+        padFilter.connect(reverbInR);
 
-        const freqs = [73.42, 110.0, 146.83, 185.0, 220.0, 329.63]; // D2, A2, D3, F#3, A3, E4
-        const weights = [0.16, 0.13, 0.11, 0.08, 0.07, 0.045];
-        freqs.forEach((f, idx) => {
+        chord1Bus = actx.createGain();
+        chord2Bus = actx.createGain();
+        chord1Bus.gain.value = 1.0;
+        chord2Bus.gain.value = 0.0;
+        chord1Bus.connect(padMaster);
+        chord2Bus.connect(padMaster);
+
+        const wave = createHarmonicWave(actx);
+        // Chord 1: Dmaj9 (D2, A2, D3, F#3, A3, E4)
+        buildChord(actx, wave,
+          [73.42, 110.00, 146.83, 185.00, 220.00, 329.63],
+          [0.24, 0.20, 0.18, 0.13, 0.11, 0.07],
+          chord1Bus);
+        // Chord 2: Gmaj9 (G2, D3, G3, B3, F#4, A4)
+        buildChord(actx, wave,
+          [98.00, 146.83, 196.00, 246.94, 369.99, 440.00],
+          [0.22, 0.18, 0.15, 0.11, 0.065, 0.045],
+          chord2Bus);
+      }
+
+      function chime(freq, vol, dur, delayOffset, panVal) {
+        if (!enabled || !actx) return;
+        const t = actx.currentTime + (delayOffset || 0);
+        // 3 crystalline bell partials matching promo chime()
+        const partials = [
+          { mult: 1.0, amp: 1.0, decay: dur },
+          { mult: 2.0, amp: 0.35, decay: dur * 0.52 },
+          { mult: 3.003, amp: 0.12, decay: dur * 0.42 }
+        ];
+        const out = actx.createGain();
+        out.gain.value = vol;
+
+        let destNode = master;
+        if (actx.createStereoPanner) {
+          const pan = actx.createStereoPanner();
+          pan.pan.value = panVal || 0;
+          out.connect(pan);
+          pan.connect(master);
+          destNode = null;
+        } else {
+          out.connect(master);
+        }
+        // Feed stereo reverb
+        out.connect(panVal < 0 ? reverbInL : reverbInR);
+        out.connect(panVal < 0 ? reverbInR : reverbInL);
+
+        partials.forEach(p => {
           const osc = actx.createOscillator();
-          osc.type = idx < 2 ? "sine" : "triangle";
-          osc.frequency.value = f;
-          osc.detune.value = (idx % 2 === 0 ? -4 : 4);
-
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq * p.mult, t);
           const g = actx.createGain();
-          g.gain.value = weights[idx];
-
-          // Slow gentle LFO breath
-          const lfo = actx.createOscillator();
-          const lfoGain = actx.createGain();
-          lfo.frequency.value = 0.08 + idx * 0.019;
-          lfoGain.gain.value = weights[idx] * 0.32;
-          lfo.connect(lfoGain);
-          lfoGain.connect(g.gain);
-
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(p.amp, t + 0.042);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + p.decay);
           osc.connect(g);
-          g.connect(padGain);
-          osc.start();
-          lfo.start();
-          padNodes.push(osc, lfo);
+          g.connect(out);
+          osc.start(t);
+          osc.stop(t + p.decay + 0.1);
         });
       }
 
-      function chime(freq, vol, dur, delayOffset) {
-        if (!enabled || !actx) return;
-        const t = actx.currentTime + (delayOffset || 0);
-        const osc1 = actx.createOscillator();
-        const osc2 = actx.createOscillator();
-        osc1.type = "sine";
-        osc2.type = "sine";
-        osc1.frequency.setValueAtTime(freq, t);
-        osc2.frequency.setValueAtTime(freq * 2.0, t);
+      const ambientNotes = [587.33, 659.25, 739.99, 440.0, 493.88, 880.0];
+      function startLoops() {
+        stopLoops();
+        // Slow Brian Eno chord drift: Dmaj9 <-> Gmaj9 every 8.5s
+        chordTimer = setInterval(() => {
+          if (!enabled || !actx) return;
+          chordPhase = 1 - chordPhase;
+          const now = actx.currentTime;
+          chord1Bus.gain.cancelScheduledValues(now);
+          chord2Bus.gain.cancelScheduledValues(now);
+          chord1Bus.gain.setValueAtTime(chord1Bus.gain.value, now);
+          chord2Bus.gain.setValueAtTime(chord2Bus.gain.value, now);
+          chord1Bus.gain.linearRampToValueAtTime(chordPhase === 0 ? 1.0 : 0.0, now + 3.4);
+          chord2Bus.gain.linearRampToValueAtTime(chordPhase === 1 ? 1.0 : 0.0, now + 3.4);
+        }, 8500);
 
-        const g1 = actx.createGain();
-        const g2 = actx.createGain();
-        g1.gain.setValueAtTime(0.0001, t);
-        g1.gain.linearRampToValueAtTime(vol, t + 0.035);
-        g1.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        // Occasional distant starlight twinkle every ~6.5s
+        let ti = 0;
+        twinkleTimer = setInterval(() => {
+          if (!enabled || !actx) return;
+          const note = ambientNotes[ti % ambientNotes.length];
+          const pan = (ti % 2 === 0) ? -0.45 : 0.45;
+          chime(note, 0.045, 3.2, 0.0, pan);
+          ti++;
+        }, 6500);
+      }
 
-        g2.gain.setValueAtTime(0.0001, t);
-        g2.gain.linearRampToValueAtTime(vol * 0.25, t + 0.025);
-        g2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.55);
-
-        osc1.connect(g1);
-        osc2.connect(g2);
-        g1.connect(master);
-        g1.connect(delayNode);
-        g2.connect(master);
-
-        osc1.start(t);
-        osc2.start(t);
-        osc1.stop(t + dur + 0.1);
-        osc2.stop(t + dur + 0.1);
+      function stopLoops() {
+        if (chordTimer) { clearInterval(chordTimer); chordTimer = null; }
+        if (twinkleTimer) { clearInterval(twinkleTimer); twinkleTimer = null; }
       }
 
       function toggle() {
@@ -2083,13 +2196,15 @@
         if (actx.state === "suspended") actx.resume();
         enabled = !enabled;
         const now = actx.currentTime;
-        padGain.gain.cancelScheduledValues(now);
-        padGain.gain.setValueAtTime(Math.max(0.0001, padGain.gain.value), now);
+        padMaster.gain.cancelScheduledValues(now);
+        padMaster.gain.setValueAtTime(Math.max(0.0001, padMaster.gain.value), now);
         if (enabled) {
-          padGain.gain.linearRampToValueAtTime(0.28, now + 1.4);
-          chime(587.33, 0.08, 2.2, 0.05); // soft welcoming D5 shimmer
+          padMaster.gain.linearRampToValueAtTime(0.32, now + 1.8);
+          chime(587.33, 0.085, 3.0, 0.05, 0.2); // Opening D5 starlight twinkle
+          startLoops();
         } else {
-          padGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+          padMaster.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+          stopLoops();
         }
         if (btn) {
           btn.classList.toggle("active", enabled);
@@ -2105,25 +2220,38 @@
       return {
         playOutcome(type) {
           if (type === "correct") {
-            chime(440.0, 0.09, 2.1, 0.0);
-            chime(659.25, 0.08, 2.5, 0.11);
+            // Promo Turn 1 / Titan matched crystalline pair
+            chime(440.00, 0.095, 2.8, 0.0, -0.35);
+            chime(659.25, 0.085, 3.1, 0.09, 0.35);
           } else if (type === "surprise") {
-            chime(587.33, 0.08, 1.9, 0.0);
-            chime(493.88, 0.075, 2.2, 0.12);
+            // Promo Turn 5 curious planetary pair
+            chime(493.88, 0.085, 2.6, 0.0, -0.3);
+            chime(739.99, 0.080, 2.9, 0.11, 0.3);
           } else {
-            chime(587.33, 0.065, 1.8, 0.0);
+            // Gentle reveal shimmer
+            chime(587.33, 0.075, 2.4, 0.0, 0.0);
           }
         },
-        playStep() {
-          chime(587.33, 0.045, 1.1, 0.0);
+        playStep(idx) {
+          const i = typeof idx === "number" ? idx : 2;
+          chime(scale[i % scale.length], 0.055, 1.7, 0.0, (i % 2 === 0 ? -0.2 : 0.2));
         },
         playPlanetNote(idx) {
-          chime(scale[idx % scale.length], 0.075, 2.0, 0.0);
+          chime(scale[idx % scale.length], 0.085, 2.8, 0.0, (idx % 2 === 0 ? -0.35 : 0.35));
+        },
+        playModeSwitch() {
+          chime(587.33, 0.055, 2.0, 0.0, -0.25);
+          chime(739.99, 0.045, 2.2, 0.10, 0.25);
+        },
+        playReset() {
+          chime(659.25, 0.065, 2.0, 0.0, 0.25);
+          chime(440.00, 0.065, 2.4, 0.12, -0.25);
         },
         playBloom() {
-          chime(587.33, 0.08, 2.8, 0.0);
-          chime(440.0, 0.075, 2.8, 0.08);
-          chime(739.99, 0.06, 3.0, 0.18);
+          // Exact promo cosmic outro bloom (D5 + A4 + F#5)
+          chime(587.33, 0.095, 3.6, 0.0, -0.35);
+          chime(440.00, 0.090, 3.6, 0.06, 0.35);
+          chime(739.99, 0.065, 3.8, 0.38, 0.15);
         }
       };
     })();
