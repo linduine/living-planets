@@ -199,6 +199,27 @@
       color: #f8fafc;
       box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.32);
     }
+    .sound-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--ink-secondary);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 0.32rem 0.78rem;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .sound-btn:hover { border-color: var(--mars); color: #fff; }
+    .sound-btn.active {
+      background: var(--mars-soft);
+      border-color: var(--mars);
+      color: var(--mars);
+      box-shadow: 0 0 12px rgba(240, 168, 91, 0.22);
+    }
     .tally-bar {
       display: flex;
       flex-wrap: wrap;
@@ -838,9 +859,14 @@
 
   <nav class="control-bar" aria-label="View mode and prediction tally">
     <div class="control-inner">
-      <div class="mode-switch" role="tablist">
-        <button class="mode-btn active" id="btn-mode-game" role="tab" aria-selected="true">Prediction Game</button>
-        <button class="mode-btn" id="btn-mode-archive" role="tab" aria-selected="false">Full Unedited Text</button>
+      <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+        <div class="mode-switch" role="tablist">
+          <button class="mode-btn active" id="btn-mode-game" role="tab" aria-selected="true">Prediction Game</button>
+          <button class="mode-btn" id="btn-mode-archive" role="tab" aria-selected="false">Full Unedited Text</button>
+        </div>
+        <button class="sound-btn" id="btn-sound-toggle" aria-pressed="false" title="Toggle gentle cosmic ambient pad and interaction chimes">
+          <span id="sound-icon">🔇</span> <span id="sound-label">Sound: Off</span>
+        </button>
       </div>
       <div class="tally-bar" id="live-tally" aria-live="polite">
         <span class="tally-chip" id="chip-progress">0 / 9 revealed</span>
@@ -1598,6 +1624,7 @@
       tallyBtn.textContent = "Final Tally";
       tallyBtn.addEventListener("click", () => {
         currentIdx = TURNS.length;
+        if (window.cosmosAudio) window.cosmosAudio.playBloom();
         renderGame();
       });
       progressStrip.appendChild(tallyBtn);
@@ -1609,6 +1636,7 @@
         status: opt.isActual ? "correct" : "surprise",
         pickedLetter: opt.letter
       };
+      if (window.cosmosAudio) window.cosmosAudio.playOutcome(opt.isActual ? "correct" : "surprise");
       updateLiveTally();
       renderGame();
     }
@@ -1619,6 +1647,7 @@
         status: "skip",
         pickedLetter: null
       };
+      if (window.cosmosAudio) window.cosmosAudio.playOutcome("skip");
       updateLiveTally();
       renderGame();
     }
@@ -1736,6 +1765,10 @@
       });
       document.getElementById("btn-next").addEventListener("click", () => {
         currentIdx = idx + 1;
+        if (window.cosmosAudio) {
+          if (currentIdx === TURNS.length) window.cosmosAudio.playBloom();
+          else window.cosmosAudio.playStep();
+        }
         renderGame();
         window.scrollTo({ top: 140, behavior: "smooth" });
       });
@@ -1854,15 +1887,17 @@
         });
       });
 
-      tallyContainer.querySelectorAll("[data-world]").forEach(btn => {
+      tallyContainer.querySelectorAll("[data-world]").forEach((btn, idx) => {
         btn.addEventListener("click", () => {
           epilogueWorld = btn.getAttribute("data-world");
+          if (window.cosmosAudio) window.cosmosAudio.playPlanetNote(idx);
           renderTally();
         });
       });
-      tallyContainer.querySelectorAll("[data-emode]").forEach(btn => {
+      tallyContainer.querySelectorAll("[data-emode]").forEach((btn, idx) => {
         btn.addEventListener("click", () => {
           epilogueMode = btn.getAttribute("data-emode");
+          if (window.cosmosAudio) window.cosmosAudio.playPlanetNote(idx + 3);
           renderTally();
         });
       });
@@ -1935,6 +1970,163 @@
     renderArchive();
     updateLiveTally();
     renderGame();
+
+    // Gentle Web Audio cosmic ambient pad & starlight chimes (off by default)
+    window.cosmosAudio = (function initCosmosAudio() {
+      let actx = null;
+      let master = null;
+      let padGain = null;
+      let delayNode = null;
+      let delayFeedback = null;
+      let padNodes = [];
+      let enabled = false;
+
+      const btn = document.getElementById("btn-sound-toggle");
+      const icon = document.getElementById("sound-icon");
+      const label = document.getElementById("sound-label");
+
+      function ensureContext() {
+        if (actx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        actx = new AudioCtx();
+
+        master = actx.createGain();
+        master.gain.value = 0.72;
+        master.connect(actx.destination);
+
+        // Soft stereo-ish echo tail for crystalline chimes
+        delayNode = actx.createDelay(1.2);
+        delayNode.delayTime.value = 0.34;
+        delayFeedback = actx.createGain();
+        delayFeedback.gain.value = 0.36;
+        const delayFilter = actx.createBiquadFilter();
+        delayFilter.type = "lowpass";
+        delayFilter.frequency.value = 1800;
+
+        delayNode.connect(delayFilter);
+        delayFilter.connect(delayFeedback);
+        delayFeedback.connect(delayNode);
+        delayFilter.connect(master);
+
+        // Warm Dmaj9 breathing cosmic pad
+        padGain = actx.createGain();
+        padGain.gain.value = 0.0001;
+        const padFilter = actx.createBiquadFilter();
+        padFilter.type = "lowpass";
+        padFilter.frequency.value = 680;
+        padGain.connect(padFilter);
+        padFilter.connect(master);
+
+        const freqs = [73.42, 110.0, 146.83, 185.0, 220.0, 329.63]; // D2, A2, D3, F#3, A3, E4
+        const weights = [0.16, 0.13, 0.11, 0.08, 0.07, 0.045];
+        freqs.forEach((f, idx) => {
+          const osc = actx.createOscillator();
+          osc.type = idx < 2 ? "sine" : "triangle";
+          osc.frequency.value = f;
+          osc.detune.value = (idx % 2 === 0 ? -4 : 4);
+
+          const g = actx.createGain();
+          g.gain.value = weights[idx];
+
+          // Slow gentle LFO breath
+          const lfo = actx.createOscillator();
+          const lfoGain = actx.createGain();
+          lfo.frequency.value = 0.08 + idx * 0.019;
+          lfoGain.gain.value = weights[idx] * 0.32;
+          lfo.connect(lfoGain);
+          lfoGain.connect(g.gain);
+
+          osc.connect(g);
+          g.connect(padGain);
+          osc.start();
+          lfo.start();
+          padNodes.push(osc, lfo);
+        });
+      }
+
+      function chime(freq, vol, dur, delayOffset) {
+        if (!enabled || !actx) return;
+        const t = actx.currentTime + (delayOffset || 0);
+        const osc1 = actx.createOscillator();
+        const osc2 = actx.createOscillator();
+        osc1.type = "sine";
+        osc2.type = "sine";
+        osc1.frequency.setValueAtTime(freq, t);
+        osc2.frequency.setValueAtTime(freq * 2.0, t);
+
+        const g1 = actx.createGain();
+        const g2 = actx.createGain();
+        g1.gain.setValueAtTime(0.0001, t);
+        g1.gain.linearRampToValueAtTime(vol, t + 0.035);
+        g1.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+        g2.gain.setValueAtTime(0.0001, t);
+        g2.gain.linearRampToValueAtTime(vol * 0.25, t + 0.025);
+        g2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.55);
+
+        osc1.connect(g1);
+        osc2.connect(g2);
+        g1.connect(master);
+        g1.connect(delayNode);
+        g2.connect(master);
+
+        osc1.start(t);
+        osc2.start(t);
+        osc1.stop(t + dur + 0.1);
+        osc2.stop(t + dur + 0.1);
+      }
+
+      function toggle() {
+        ensureContext();
+        if (!actx) return;
+        if (actx.state === "suspended") actx.resume();
+        enabled = !enabled;
+        const now = actx.currentTime;
+        padGain.gain.cancelScheduledValues(now);
+        padGain.gain.setValueAtTime(Math.max(0.0001, padGain.gain.value), now);
+        if (enabled) {
+          padGain.gain.linearRampToValueAtTime(0.28, now + 1.4);
+          chime(587.33, 0.08, 2.2, 0.05); // soft welcoming D5 shimmer
+        } else {
+          padGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+        }
+        if (btn) {
+          btn.classList.toggle("active", enabled);
+          btn.setAttribute("aria-pressed", String(enabled));
+          icon.textContent = enabled ? "🔊" : "🔇";
+          label.textContent = enabled ? "Sound: On" : "Sound: Off";
+        }
+      }
+
+      if (btn) btn.addEventListener("click", toggle);
+
+      const scale = [440.0, 493.88, 587.33, 659.25, 739.99, 880.0]; // A4, B4, D5, E5, F#5, A5
+      return {
+        playOutcome(type) {
+          if (type === "correct") {
+            chime(440.0, 0.09, 2.1, 0.0);
+            chime(659.25, 0.08, 2.5, 0.11);
+          } else if (type === "surprise") {
+            chime(587.33, 0.08, 1.9, 0.0);
+            chime(493.88, 0.075, 2.2, 0.12);
+          } else {
+            chime(587.33, 0.065, 1.8, 0.0);
+          }
+        },
+        playStep() {
+          chime(587.33, 0.045, 1.1, 0.0);
+        },
+        playPlanetNote(idx) {
+          chime(scale[idx % scale.length], 0.075, 2.0, 0.0);
+        },
+        playBloom() {
+          chime(587.33, 0.08, 2.8, 0.0);
+          chime(440.0, 0.075, 2.8, 0.08);
+          chime(739.99, 0.06, 3.0, 0.18);
+        }
+      };
+    })();
 
     // Gentle animated cosmic starfield & orbiting planets
     (function initCosmos() {
