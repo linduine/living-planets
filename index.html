@@ -1657,6 +1657,14 @@
     const tallyContainer = document.getElementById("tally-container");
     const liveTally = document.getElementById("live-tally");
 
+    function scrollToSelector() {
+      if (!progressStrip) return;
+      const bar = document.querySelector(".control-bar");
+      const barH = (bar ? bar.offsetHeight : 60) + 14;
+      const top = progressStrip.getBoundingClientRect().top + window.scrollY - barH;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
+
     function getCounts() {
       let correct = 0, surprise = 0, skip = 0;
       for (const t of TURNS) {
@@ -1837,7 +1845,7 @@
           currentIdx--;
           if (window.cosmosAudio) window.cosmosAudio.playStep(currentIdx);
           renderGame();
-          window.scrollTo({ top: 140, behavior: "smooth" });
+          scrollToSelector();
         }
       });
       document.getElementById("btn-next").addEventListener("click", () => {
@@ -1847,7 +1855,7 @@
           else window.cosmosAudio.playStep(currentIdx);
         }
         renderGame();
-        window.scrollTo({ top: 140, behavior: "smooth" });
+        scrollToSelector();
       });
     }
 
@@ -1960,7 +1968,7 @@
         row.addEventListener("click", () => {
           currentIdx = Number(row.getAttribute("data-idx"));
           renderGame();
-          window.scrollTo({ top: 140, behavior: "smooth" });
+          scrollToSelector();
         });
       });
 
@@ -1983,6 +1991,7 @@
         currentIdx = TURNS.length - 1;
         if (window.cosmosAudio) window.cosmosAudio.playStep(currentIdx);
         renderGame();
+        scrollToSelector();
       });
       document.getElementById("btn-switch-archive").addEventListener("click", () => setMode("archive"));
       document.getElementById("btn-reset-game").addEventListener("click", () => {
@@ -1993,7 +2002,7 @@
         if (window.cosmosAudio) window.cosmosAudio.playReset();
         updateLiveTally();
         renderGame();
-        window.scrollTo({ top: 140, behavior: "smooth" });
+        scrollToSelector();
       });
     }
 
